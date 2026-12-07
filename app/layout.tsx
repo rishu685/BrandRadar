@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Geist, Geist_Mono, DM_Sans } from 'next/font/google';
+import { Analytics } from '@vercel/analytics/next';
 import { QueryProvider } from '@/components/queryProvider';
 import { Toaster } from '@/components/ui/sonner';
 import { ThemeProvider } from '@/components/themeProvider';
@@ -61,6 +62,7 @@ export default function RootLayout({
           <QueryProvider>{children}</QueryProvider>
           <Toaster richColors />
         </ThemeProvider>
+        <Analytics />
       </body>
     </html>
   );
