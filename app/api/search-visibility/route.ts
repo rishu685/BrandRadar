@@ -8,8 +8,21 @@ import { visibilitySearchSchema } from '@/lib/search-visibility-schema';
 import type { searchVisibilityTask } from '@/trigger/search-visibility';
 import { checkUsageLimit } from '@/lib/billing';
 import { runDirectVisibilityScan } from '@/lib/engine/direct-scanner';
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rate-limit';
+import { scheduleBackgroundTask } from '@/lib/background';
+
+const MAX_ACTIVE_SCANS = 25;
 
 export async function POST(request: Request) {
+  const rateLimit = checkRateLimit(request, {
+    keyPrefix: 'search-visibility',
+    limit: 10,
+    windowMs: 60_000,
+  });
+  if (!rateLimit.allowed) {
+    return rateLimitExceededResponse(rateLimit);
+  }
+
   const user = await getSessionUser();
 
   const requestBody = await request.json().catch(() => null);
@@ -25,6 +38,19 @@ export async function POST(request: Request) {
   }
 
   await checkUsageLimit(user?.id, 'visibilityScans');
+
+  const activeScans = await prisma.report.count({
+    where: {
+      status: { in: [ReportStatus.PENDING, ReportStatus.COLLECTING, ReportStatus.ANALYZING] },
+      createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) },
+    },
+  });
+  if (activeScans >= MAX_ACTIVE_SCANS) {
+    return NextResponse.json(
+      { message: 'Too many scans currently in progress. Please try again shortly.' },
+      { status: 429, headers: { 'Retry-After': '15' } },
+    );
+  }
 
   const report = await prisma.report.create({
     data: {
@@ -88,12 +114,14 @@ export async function POST(request: Request) {
     }
   }
 
-  // Direct scanner (Free Gemini API / Zero-key demo mode)
-  void runDirectVisibilityScan(
-    report.id,
-    input.data.website,
-    input.data.brand,
-    input.data.topic,
+  // Direct scanner scheduled via Next.js after() for serverless durability
+  scheduleBackgroundTask(() =>
+    runDirectVisibilityScan(
+      report.id,
+      input.data.website,
+      input.data.brand,
+      input.data.topic,
+    ),
   );
 
   return NextResponse.json(

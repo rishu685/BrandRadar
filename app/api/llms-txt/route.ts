@@ -1,11 +1,21 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { safeFetchText, UnsafeUrlError, ResponseTooLargeError } from '@/lib/safe-fetch';
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rate-limit';
 
 const validateInputSchema = z.object({
-  url: z.string().url(),
+  url: z.string().trim().url().max(500),
 });
 
 export async function POST(request: Request) {
+  const rateLimit = checkRateLimit(request, {
+    keyPrefix: 'llms-txt',
+    limit: 20,
+    windowMs: 60_000,
+  });
+  if (!rateLimit.allowed) {
+    return rateLimitExceededResponse(rateLimit);
+  }
 
   const body = await request.json().catch(() => null);
   const input = validateInputSchema.safeParse(body);
@@ -21,22 +31,27 @@ export async function POST(request: Request) {
   let statusCode = 404;
 
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 4000);
-    const res = await fetch(targetLlmsUrl, {
-      signal: controller.signal,
+    const res = await safeFetchText(targetLlmsUrl, {
+      timeoutMs: 4000,
+      maxBytes: 512 * 1024, // 512 KB limit for llms.txt
+      maxRedirects: 3,
       headers: {
         'User-Agent': 'Mozilla/5.0 (compatible; BrandRadarBot/1.0; +https://brandradar.dev)',
       },
     });
-    clearTimeout(timeout);
     statusCode = res.status;
 
     if (res.ok) {
-      content = await res.text();
+      content = res.text;
       found = true;
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof UnsafeUrlError) {
+      return NextResponse.json({ message: error.message }, { status: error.statusCode });
+    }
+    if (error instanceof ResponseTooLargeError) {
+      return NextResponse.json({ message: 'Target /llms.txt exceeds maximum allowed size' }, { status: 413 });
+    }
     statusCode = 500;
   }
 

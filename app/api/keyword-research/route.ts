@@ -7,6 +7,10 @@ import { ReportStatus } from '@/generated/prisma/client';
 import type { keywordResearchTask } from '@/trigger/keyword-research';
 import { checkUsageLimit } from '@/lib/billing';
 import { runDirectKeywordScan } from '@/lib/engine/direct-scanner';
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rate-limit';
+import { scheduleBackgroundTask } from '@/lib/background';
+
+const MAX_ACTIVE_SCANS = 25;
 
 const keywordResearchInputSchema = z.object({
   keyword: z.string().trim().min(2).max(120),
@@ -18,6 +22,15 @@ const keywordResearchInputSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const rateLimit = checkRateLimit(request, {
+    keyPrefix: 'keyword-research',
+    limit: 10,
+    windowMs: 60_000,
+  });
+  if (!rateLimit.allowed) {
+    return rateLimitExceededResponse(rateLimit);
+  }
+
   const user = await getSessionUser();
 
   const requestBody = await request.json().catch(() => null);
@@ -34,6 +47,19 @@ export async function POST(request: Request) {
   }
 
   await checkUsageLimit(user?.id, 'keywordSearches');
+
+  const activeScans = await prisma.report.count({
+    where: {
+      status: { in: [ReportStatus.PENDING, ReportStatus.COLLECTING, ReportStatus.ANALYZING] },
+      createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) },
+    },
+  });
+  if (activeScans >= MAX_ACTIVE_SCANS) {
+    return NextResponse.json(
+      { message: 'Too many scans currently in progress. Please try again shortly.' },
+      { status: 429, headers: { 'Retry-After': '15' } },
+    );
+  }
 
   const report = await prisma.report.create({
     data: {
@@ -95,8 +121,10 @@ export async function POST(request: Request) {
     }
   }
 
-  // Direct scanner (Free Gemini API / Zero-key demo mode)
-  void runDirectKeywordScan(report.id, input.data.keyword, input.data.country);
+  // Direct scanner scheduled via Next.js after() for serverless durability
+  scheduleBackgroundTask(() =>
+    runDirectKeywordScan(report.id, input.data.keyword, input.data.country),
+  );
 
   return NextResponse.json(
     {

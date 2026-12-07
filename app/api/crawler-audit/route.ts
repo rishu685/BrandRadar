@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { safeFetchText, UnsafeUrlError, ResponseTooLargeError } from '@/lib/safe-fetch';
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rate-limit';
 
 const auditInputSchema = z.object({
-  url: z.string().url(),
+  url: z.string().trim().url().max(500),
 });
 
 export type BotRule = {
@@ -54,6 +56,14 @@ const knownAiBots = [
 ];
 
 export async function POST(request: Request) {
+  const rateLimit = checkRateLimit(request, {
+    keyPrefix: 'crawler-audit',
+    limit: 20,
+    windowMs: 60_000,
+  });
+  if (!rateLimit.allowed) {
+    return rateLimitExceededResponse(rateLimit);
+  }
 
   const body = await request.json().catch(() => null);
   const input = auditInputSchema.safeParse(body);
@@ -68,21 +78,26 @@ export async function POST(request: Request) {
   let fetchedSuccessfully = false;
 
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 4000);
-    const res = await fetch(robotsUrl, {
-      signal: controller.signal,
+    const res = await safeFetchText(robotsUrl, {
+      timeoutMs: 4000,
+      maxBytes: 256 * 1024, // 256 KB limit for robots.txt
+      maxRedirects: 3,
       headers: {
         'User-Agent': 'Mozilla/5.0 (compatible; BrandRadarBot/1.0; +https://brandradar.dev)',
       },
     });
-    clearTimeout(timeout);
 
     if (res.ok) {
-      robotsContent = await res.text();
+      robotsContent = res.text;
       fetchedSuccessfully = true;
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof UnsafeUrlError) {
+      return NextResponse.json({ message: error.message }, { status: error.statusCode });
+    }
+    if (error instanceof ResponseTooLargeError) {
+      return NextResponse.json({ message: 'Target robots.txt exceeds maximum allowed size' }, { status: 413 });
+    }
     // If external fetch fails, analyze default rules
     robotsContent = `# Default or unreachable robots.txt for ${parsedUrl.hostname}\nUser-agent: *\nAllow: /`;
   }
