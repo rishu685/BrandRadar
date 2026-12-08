@@ -3,8 +3,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { GaugeIcon, MenuIcon, MoonIcon, StarIcon } from 'lucide-react';
 import { useTheme } from 'next-themes';
-import { Logo } from '@/components/logo';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { BrandRadarMark, Logo } from '@/components/logo';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -33,17 +32,9 @@ type DashboardUser = {
   image?: string | null;
 };
 
-export function DashboardNavbar({ user }: { user?: DashboardUser | null }) {
+export function DashboardNavbar({ user: _user }: { user?: DashboardUser | null }) {
   const pathname = usePathname();
   const { resolvedTheme, setTheme } = useTheme();
-  const initials = user?.name
-    ? user.name
-        .split(' ')
-        .map((part) => part[0])
-        .join('')
-        .slice(0, 2)
-        .toUpperCase()
-    : 'BR';
 
   return (
     <header className='sticky top-0 z-40 border-b bg-background/95 backdrop-blur'>
@@ -149,12 +140,10 @@ export function DashboardNavbar({ user }: { user?: DashboardUser | null }) {
                 />
               }
             >
-              <Avatar className='size-9 border'>
-                <AvatarImage src='/brand-logo.png' alt='BrandRadar' />
-                <AvatarFallback className='bg-primary/10 text-xs font-bold text-primary'>
-                  {initials}
-                </AvatarFallback>
-              </Avatar>
+              <BrandRadarMark
+                rounded='full'
+                className='size-9 shadow-xs ring-1 ring-emerald-500/30'
+              />
             </DropdownMenuTrigger>
 
             <DropdownMenuContent align='end' sideOffset={10} className='w-56'>
