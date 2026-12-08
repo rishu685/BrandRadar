@@ -12,7 +12,7 @@ export { sanitizeScanErrorMessage } from '@/lib/scan-errors';
 const visibilityReportSchema = z.object({
   overallScore: z.number().int().min(0).max(100),
   scoreLabel: z.enum(['Hidden', 'Low', 'Moderate', 'Strong', 'Dominant']),
-  summary: z.string().min(1).max(500),
+  summary: z.string().min(1).max(1200),
   overview: z.object({
     promptsChecked: z.number().int().nonnegative(),
     brandMentions: z.number().int().nonnegative(),
@@ -35,7 +35,7 @@ const visibilityReportSchema = z.object({
       prompt: z.string().min(1),
       platforms: z.array(z.enum(['ChatGPT', 'Gemini'])).max(2),
       status: z.enum(['Mentioned', 'Opportunity']),
-      evidence: z.string().min(1).max(280),
+      evidence: z.string().min(1).max(800),
     }),
   ),
   competitors: z
@@ -48,13 +48,13 @@ const visibilityReportSchema = z.object({
       }),
     )
     .max(8),
-  recommendations: z.array(z.string().min(1).max(240)).min(1).max(4),
+  recommendations: z.array(z.string().min(1).max(600)).min(1).max(4),
 });
 
 const keywordReportSchema = z.object({
   overallScore: z.number().int().min(0).max(100),
   scoreLabel: z.enum(['Needs work', 'Promising', 'Strong', 'Excellent']),
-  summary: z.string().min(1).max(500),
+  summary: z.string().min(1).max(1200),
   overview: z.object({
     citationsAnalyzed: z.number().int().nonnegative(),
     uniqueDomains: z.number().int().nonnegative(),
@@ -118,8 +118,6 @@ const keywordReportSchema = z.object({
     .max(12),
 });
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 function isConfiguredApiKey(key: string | undefined): boolean {
   if (!key) return false;
   const trimmed = key.trim();
@@ -137,16 +135,6 @@ export async function runDirectVisibilityScan(
   topic: string,
 ) {
   try {
-    await sleep(400);
-    await prisma.report.update({
-      where: { id: jobId },
-      data: {
-        status: ReportStatus.COLLECTING,
-        progress: 25,
-        currentStep: 'Creating customer prompts',
-      },
-    });
-
     const apiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
 
     if (!isConfiguredApiKey(apiKey)) {
@@ -167,13 +155,12 @@ export async function runDirectVisibilityScan(
     }
 
     const google = createGoogleGenerativeAI({ apiKey: apiKey! });
-    await sleep(600);
     await prisma.report.update({
       where: { id: jobId },
       data: {
         status: ReportStatus.ANALYZING,
-        progress: 60,
-        currentStep: 'Checking ChatGPT and Gemini responses',
+        progress: 50,
+        currentStep: 'Checking ChatGPT and Gemini',
       },
     });
 
@@ -184,7 +171,7 @@ Analyze the brand visibility of:
 - Industry/Topic: "${topic}"
 
 Evaluate how AI search engines (ChatGPT, Google Gemini) treat this brand.
-Determine realistic scores, citations, competitor share of voice, prompt opportunities, and concrete GEO recommendations.`;
+Keep all summaries, evidence, and recommendations concise (1-2 sentences each).`;
 
     const response = await generateText({
       model: google('gemini-2.5-flash'),
@@ -234,16 +221,6 @@ export async function runDirectKeywordScan(
   country: string,
 ) {
   try {
-    await sleep(400);
-    await prisma.report.update({
-      where: { id: jobId },
-      data: {
-        status: ReportStatus.COLLECTING,
-        progress: 25,
-        currentStep: 'Collecting research sources',
-      },
-    });
-
     const apiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
 
     if (!isConfiguredApiKey(apiKey)) {
@@ -264,22 +241,22 @@ export async function runDirectKeywordScan(
     }
 
     const google = createGoogleGenerativeAI({ apiKey: apiKey! });
-    await sleep(600);
     await prisma.report.update({
       where: { id: jobId },
       data: {
         status: ReportStatus.ANALYZING,
-        progress: 65,
-        currentStep: 'Analysing research findings & competitor share',
+        progress: 50,
+        currentStep: 'Analysing research findings',
       },
     });
 
     const prompt = `You are an expert AEO & GEO keyword intelligence engine for BrandRadar.
-Analyze the target keyword:
-- Keyword: "${keyword}"
+Analyze the target keyword or domain:
+- Target: "${keyword}"
 - Target Country: "${country}"
 
-Evaluate citation patterns, top cited domains, competitor share of voice, evidence gaps, and prompt ideas.`;
+Evaluate citation patterns, top cited domains, competitor share of voice, evidence gaps, and prompt ideas.
+Keep all summaries and evidence concise (1-2 sentences each).`;
 
     const response = await generateText({
       model: google('gemini-2.5-flash'),

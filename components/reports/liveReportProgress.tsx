@@ -57,7 +57,7 @@ export function LiveReportProgress({
     if (!jobId || Boolean(accessToken && accessToken.length > 0)) return;
 
     let isSubscribed = true;
-    const interval = setInterval(async () => {
+    const poll = async () => {
       try {
         const response = await fetch(`/api/reports/${jobId}`);
         if (!response.ok) return;
@@ -92,10 +92,14 @@ export function LiveReportProgress({
       } catch (err) {
         console.warn('Keyword polling error:', err);
       }
-    }, 1000);
+    };
+
+    const initialTimer = setTimeout(() => void poll(), 350);
+    const interval = setInterval(() => void poll(), 650);
 
     return () => {
       isSubscribed = false;
+      clearTimeout(initialTimer);
       clearInterval(interval);
     };
   }, [jobId, accessToken, onComplete]);

@@ -6,10 +6,11 @@ import prisma from '@/lib/prisma';
 import { ReportStatus } from '@/generated/prisma/client';
 import { visibilitySearchSchema } from '@/lib/search-visibility-schema';
 import type { searchVisibilityTask } from '@/trigger/search-visibility';
-import { checkUsageLimit } from '@/lib/billing';
 import { runDirectVisibilityScan } from '@/lib/engine/direct-scanner';
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rate-limit';
 import { scheduleBackgroundTask } from '@/lib/background';
+
+export const maxDuration = 60;
 
 const MAX_ACTIVE_SCANS = 25;
 
@@ -36,8 +37,6 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-
-  await checkUsageLimit(user?.id, 'visibilityScans');
 
   const activeScans = await prisma.report.count({
     where: {
