@@ -16,34 +16,97 @@ export function BrandRadarMark({
 }) {
   return (
     <svg
-      viewBox='0 0 36 36'
+      viewBox='0 0 40 40'
       fill='none'
       xmlns='http://www.w3.org/2000/svg'
       aria-hidden='true'
       className={cn(
-        rounded === 'full' ? 'rounded-full' : 'rounded-[8px]',
+        rounded === 'full' ? 'rounded-full' : 'rounded-[9px]',
         className,
       )}
     >
       <defs>
-        <linearGradient id='br-bg' x1='0' y1='0' x2='36' y2='36' gradientUnits='userSpaceOnUse'>
-          <stop offset='0%' stopColor='#059669' />
-          <stop offset='100%' stopColor='#022c22' />
+        <linearGradient
+          id='br-mark-bg'
+          x1='0'
+          y1='0'
+          x2='40'
+          y2='40'
+          gradientUnits='userSpaceOnUse'
+        >
+          <stop offset='0%' stopColor='#10b981' />
+          <stop offset='100%' stopColor='#047857' />
         </linearGradient>
-        <linearGradient id='br-sweep' x1='18' y1='18' x2='30' y2='8' gradientUnits='userSpaceOnUse'>
-          <stop offset='0%' stopColor='#34d399' stopOpacity='0.85' />
-          <stop offset='100%' stopColor='#6ee7b7' stopOpacity='0.05' />
+        <linearGradient
+          id='br-mark-sweep'
+          x1='20'
+          y1='20'
+          x2='31'
+          y2='9'
+          gradientUnits='userSpaceOnUse'
+        >
+          <stop offset='0%' stopColor='#ffffff' stopOpacity='0.45' />
+          <stop offset='100%' stopColor='#ffffff' stopOpacity='0.05' />
         </linearGradient>
       </defs>
-      <rect width='36' height='36' rx={rounded === 'full' ? 18 : 8} fill='url(#br-bg)' />
-      <circle cx='18' cy='18' r='12.5' stroke='#6ee7b7' strokeOpacity='0.4' strokeWidth='1.2' />
-      <circle cx='18' cy='18' r='8.2' stroke='#6ee7b7' strokeOpacity='0.5' strokeWidth='1.1' />
-      <circle cx='18' cy='18' r='4' stroke='#6ee7b7' strokeOpacity='0.65' strokeWidth='1' />
-      <path d='M18 18 L27.2 9.4 A12.5 12.5 0 0 1 30.5 18 Z' fill='url(#br-sweep)' />
-      <line x1='18' y1='18' x2='27.2' y2='9.4' stroke='#a7f3d0' strokeWidth='1.3' strokeLinecap='round' />
-      <circle cx='18' cy='18' r='2.1' fill='#ecfdf5' />
-      <circle cx='12.5' cy='11.5' r='1.3' fill='#a7f3d0' />
-      <circle cx='24.5' cy='23' r='1.3' fill='#6ee7b7' />
+
+      <rect
+        width='40'
+        height='40'
+        rx={rounded === 'full' ? 20 : 10}
+        fill='url(#br-mark-bg)'
+      />
+
+      {/* Subtle top inner rim for depth */}
+      <rect
+        x='0.75'
+        y='0.75'
+        width='38.5'
+        height='38.5'
+        rx={rounded === 'full' ? 19.25 : 9.25}
+        stroke='#ffffff'
+        strokeOpacity='0.22'
+        strokeWidth='1.5'
+      />
+
+      {/* Radar sweep sector */}
+      <path
+        d='M20 20 L29.2 10.8 A13 13 0 0 1 33 20 Z'
+        fill='url(#br-mark-sweep)'
+      />
+
+      {/* Outer & inner crisp radar rings */}
+      <circle
+        cx='20'
+        cy='20'
+        r='12.5'
+        stroke='#ffffff'
+        strokeOpacity='0.42'
+        strokeWidth='2'
+      />
+      <circle
+        cx='20'
+        cy='20'
+        r='6.8'
+        stroke='#ffffff'
+        strokeOpacity='0.82'
+        strokeWidth='2'
+      />
+
+      {/* Sweep beam */}
+      <line
+        x1='20'
+        y1='20'
+        x2='29.2'
+        y2='10.8'
+        stroke='#ffffff'
+        strokeWidth='2.2'
+        strokeLinecap='round'
+      />
+
+      {/* Center node & detected brand blip */}
+      <circle cx='20' cy='20' r='2.6' fill='#ffffff' />
+      <circle cx='28.5' cy='11.5' r='2.2' fill='#ecfdf5' />
     </svg>
   );
 }
@@ -59,7 +122,7 @@ export function Logo({ className, href = '/', inverted = false }: LogoProps) {
         className,
       )}
     >
-      <span className='relative flex size-7 shrink-0 items-center justify-center rounded-[8px] shadow-xs ring-1 ring-emerald-500/30 transition-transform duration-200 group-hover:scale-105'>
+      <span className='relative flex size-7.5 shrink-0 items-center justify-center rounded-[9px] shadow-sm transition-transform duration-200 group-hover:scale-105'>
         <BrandRadarMark className='size-full' />
       </span>
       <span>
