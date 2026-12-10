@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils';
 const navigationItems = [
   { title: 'AI Search Visibility', href: '/ai-search-visibility' },
   { title: 'AI Keyword Research', href: '/ai-keyword' },
+  { title: 'Site Audit', href: '/extractability' },
   { title: '/llms.txt', href: '/llms-txt' },
   { title: 'Crawler Audit', href: '/crawler-audit' },
   { title: 'All Reports', href: '/reports' },

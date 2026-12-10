@@ -3,6 +3,8 @@ import Image from 'next/image';
 import { useState, type FormEvent } from 'react';
 import { Globe2Icon, SearchIcon, SparklesIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ProviderKeysDialog } from '@/components/providerKeysDialog';
+import type { ClientProviderKeys } from '@/hooks/use-provider-keys';
 import {
   InputGroup,
   InputGroupAddon,
@@ -29,6 +31,11 @@ type KeywordSearchRowProps = {
   onSearch: (values: KeywordSearchValues) => void | Promise<void>;
   remaining?: number;
   isPaid?: boolean;
+  hasWebGrounding?: boolean;
+  providerKeys?: ClientProviderKeys;
+  customKeyCount?: number;
+  onSaveKeys?: (keys: ClientProviderKeys) => void;
+  onClearKeys?: () => void;
 };
 
 const languageOptions = {
@@ -77,6 +84,11 @@ export function KeywordSearchRow({
   onSearch,
   remaining,
   isPaid: _isPaid = false,
+  hasWebGrounding = false,
+  providerKeys = {},
+  customKeyCount = 0,
+  onSaveKeys,
+  onClearKeys,
 }: KeywordSearchRowProps) {
   const [keyword, setKeyword] = useState('');
   const usageExhausted = remaining === 0;
@@ -248,11 +260,22 @@ export function KeywordSearchRow({
         </Button>
       </form>
 
-      <div className='flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-xs text-muted-foreground'>
+      <div className='flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-center text-xs text-muted-foreground'>
         <SparklesIcon className='size-3.5 text-primary' aria-hidden='true' />
         <span className='font-medium text-primary'>
-          BrandRadar Community Edition · Unlimited Keyword Research & AEO Citations
+          BrandRadar Community Edition ·{' '}
+          {hasWebGrounding
+            ? 'Live SERP Grounding Active'
+            : 'Unlimited Keyword Research & AEO Citations'}
         </span>
+        {onSaveKeys && onClearKeys && (
+          <ProviderKeysDialog
+            keys={providerKeys}
+            customKeyCount={customKeyCount}
+            onSave={onSaveKeys}
+            onClear={onClearKeys}
+          />
+        )}
       </div>
     </div>
   );

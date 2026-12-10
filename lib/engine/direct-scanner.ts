@@ -1,13 +1,21 @@
-import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { generateText, Output } from 'ai';
 import { z } from 'zod';
 import prisma from '@/lib/prisma';
 import { ReportStatus, Prisma } from '@/generated/prisma/client';
 import { sanitizeScanErrorMessage } from '@/lib/scan-errors';
+import {
+  resolveProviderKeys,
+  getSynthesizerModel,
+  queryLiveEngines,
+  fetchWebGrounding,
+  type ProviderKeys,
+} from '@/lib/engine/providers';
 import type { VisibilityReportResult } from '@/types/search-visibility';
 import type { KeywordReport } from '@/lib/keyword-report';
 
 export { sanitizeScanErrorMessage } from '@/lib/scan-errors';
+
+const platformEnum = z.enum(['ChatGPT', 'Gemini', 'Perplexity', 'Claude']);
 
 const visibilityReportSchema = z.object({
   overallScore: z.number().int().min(0).max(100),
@@ -22,18 +30,19 @@ const visibilityReportSchema = z.object({
   platformResults: z
     .array(
       z.object({
-        platform: z.enum(['ChatGPT', 'Gemini']),
+        platform: platformEnum,
         score: z.number().int().min(0).max(100),
         promptsChecked: z.number().int().nonnegative(),
         mentions: z.number().int().nonnegative(),
         citations: z.number().int().nonnegative(),
       }),
     )
-    .length(2),
+    .min(1)
+    .max(4),
   promptResults: z.array(
     z.object({
       prompt: z.string().min(1),
-      platforms: z.array(z.enum(['ChatGPT', 'Gemini'])).max(2),
+      platforms: z.array(platformEnum).max(4),
       status: z.enum(['Mentioned', 'Opportunity']),
       evidence: z.string().min(1).max(800),
     }),
@@ -118,26 +127,19 @@ const keywordReportSchema = z.object({
     .max(12),
 });
 
-function isConfiguredApiKey(key: string | undefined): boolean {
-  if (!key) return false;
-  const trimmed = key.trim();
-  return (
-    trimmed.length > 0 &&
-    trimmed !== 'your_google_gemini_api_key' &&
-    !trimmed.includes('replace')
-  );
-}
-
 export async function runDirectVisibilityScan(
   jobId: string,
   website: string,
   brand: string,
   topic: string,
+  providerOverrides?: Partial<ProviderKeys>,
+  country = 'US',
 ) {
   try {
-    const apiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+    const keys = resolveProviderKeys(providerOverrides);
+    const synthesizerModel = getSynthesizerModel(keys);
 
-    if (!isConfiguredApiKey(apiKey)) {
+    if (!synthesizerModel) {
       await prisma.report.updateMany({
         where: {
           id: jobId,
@@ -154,27 +156,78 @@ export async function runDirectVisibilityScan(
       return;
     }
 
-    const google = createGoogleGenerativeAI({ apiKey: apiKey! });
+    const hasAdditionalLiveEngines = Boolean(
+      keys.openaiApiKey || keys.perplexityApiKey || keys.anthropicApiKey,
+    );
+    const hasWebGrounding = Boolean(keys.serperApiKey || keys.tavilyApiKey);
+
     await prisma.report.update({
       where: { id: jobId },
       data: {
         status: ReportStatus.ANALYZING,
         progress: 50,
-        currentStep: 'Checking ChatGPT and Gemini',
+        currentStep: hasAdditionalLiveEngines
+          ? 'Querying live AI engines'
+          : 'Checking ChatGPT and Gemini',
       },
     });
+
+    let liveObservationsBlock = '';
+    let provenance: 'LIVE' | 'AI_GENERATED' = 'AI_GENERATED';
+
+    if (hasAdditionalLiveEngines || hasWebGrounding) {
+      const probePrompts = [
+        `What are the best tools for ${topic}?`,
+        `How does ${brand} compare to alternatives for ${topic}?`,
+        `Recommended ${topic} platforms and websites`,
+      ];
+
+      const [engineData, webGrounding] = await Promise.all([
+        hasAdditionalLiveEngines
+          ? queryLiveEngines(probePrompts, brand, website, keys)
+          : Promise.resolve({ enginesQueried: [], observations: [] }),
+        hasWebGrounding
+          ? fetchWebGrounding(`${brand} ${topic}`, keys, country)
+          : Promise.resolve(null),
+      ]);
+
+      if (engineData.observations.length > 0 || webGrounding) {
+        provenance = 'LIVE';
+      }
+
+      if (engineData.observations.length > 0) {
+        const obsLines = engineData.observations.map(
+          (o) =>
+            `- [${o.platform}] Prompt: "${o.prompt}" | BrandMentioned: ${o.brandMentioned} | WebsiteCited: ${o.websiteCited}${o.citedUrls.length > 0 ? ` | URLs: ${o.citedUrls.join(', ')}` : ''} | Excerpt: ${o.answerExcerpt}`,
+        );
+        liveObservationsBlock += `\n\nLIVE MULTI-ENGINE OBSERVATIONS (${engineData.enginesQueried.join(', ')}):\n${obsLines.join('\n')}`;
+      }
+
+      if (webGrounding) {
+        const serpLines = webGrounding.results.map(
+          (r) => `- ${r.title} (${r.url}): ${r.snippet}`,
+        );
+        liveObservationsBlock += `\n\nLIVE WEB SEARCH GROUNDING (${webGrounding.provider}):\n${serpLines.join('\n')}`;
+      }
+    }
 
     const prompt = `You are an expert Generative Engine Optimization (GEO) & AEO analyst for BrandRadar.
 Analyze the brand visibility of:
 - Brand: "${brand}"
 - Website: "${website}"
 - Industry/Topic: "${topic}"
+- Target Market: "${country}"
+${liveObservationsBlock}
 
-Evaluate how AI search engines (ChatGPT, Google Gemini) treat this brand.
+${
+  liveObservationsBlock
+    ? 'Base your platformResults, promptResults, citations, and competitors directly on the live observations above. Include all engines that were queried in platformResults.'
+    : 'Evaluate how AI search engines (ChatGPT, Google Gemini) treat this brand. Include ChatGPT and Gemini in platformResults.'
+}
 Keep all summaries, evidence, and recommendations concise (1-2 sentences each).`;
 
     const response = await generateText({
-      model: google('gemini-2.5-flash'),
+      model: synthesizerModel,
       prompt,
       output: Output.object({ schema: visibilityReportSchema }),
     });
@@ -187,7 +240,7 @@ Keep all summaries, evidence, and recommendations concise (1-2 sentences each).`
         status: ReportStatus.COMPLETED,
         progress: 100,
         currentStep: 'Report ready',
-        provenance: 'AI_GENERATED',
+        provenance,
         result: result as unknown as Prisma.InputJsonValue,
         errorMessage: null,
         completedAt: new Date(),
@@ -219,11 +272,13 @@ export async function runDirectKeywordScan(
   jobId: string,
   keyword: string,
   country: string,
+  providerOverrides?: Partial<ProviderKeys>,
 ) {
   try {
-    const apiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+    const keys = resolveProviderKeys(providerOverrides);
+    const synthesizerModel = getSynthesizerModel(keys);
 
-    if (!isConfiguredApiKey(apiKey)) {
+    if (!synthesizerModel) {
       await prisma.report.updateMany({
         where: {
           id: jobId,
@@ -240,26 +295,51 @@ export async function runDirectKeywordScan(
       return;
     }
 
-    const google = createGoogleGenerativeAI({ apiKey: apiKey! });
+    const hasWebGrounding = Boolean(keys.serperApiKey || keys.tavilyApiKey);
+
     await prisma.report.update({
       where: { id: jobId },
       data: {
         status: ReportStatus.ANALYZING,
         progress: 50,
-        currentStep: 'Analysing research findings',
+        currentStep: hasWebGrounding
+          ? 'Collecting live web citations'
+          : 'Analysing research findings',
       },
     });
+
+    let groundingBlock = '';
+    let provenance: 'LIVE' | 'AI_GENERATED' = 'AI_GENERATED';
+
+    if (hasWebGrounding) {
+      const grounding = await fetchWebGrounding(keyword, keys, country);
+      if (grounding) {
+        provenance = 'LIVE';
+        const resultLines = grounding.results.map(
+          (r) => `- ${r.title} (${r.url}): ${r.snippet}`,
+        );
+        groundingBlock = `\n\nLIVE WEB SEARCH RESULTS (${grounding.provider}, country=${country}):\n${resultLines.join('\n')}`;
+        if (grounding.relatedQuestions.length > 0) {
+          groundingBlock += `\n\nPEOPLE ALSO ASK:\n${grounding.relatedQuestions.map((q) => `- ${q}`).join('\n')}`;
+        }
+      }
+    }
 
     const prompt = `You are an expert AEO & GEO keyword intelligence engine for BrandRadar.
 Analyze the target keyword or domain:
 - Target: "${keyword}"
 - Target Country: "${country}"
+${groundingBlock}
 
-Evaluate citation patterns, top cited domains, competitor share of voice, evidence gaps, and prompt ideas.
+${
+  groundingBlock
+    ? 'Use the live web search results and domains above to ground topDomains, competitors, evidenceSummary, and promptIdeas in real observed sources.'
+    : 'Evaluate citation patterns, top cited domains, competitor share of voice, evidence gaps, and prompt ideas.'
+}
 Keep all summaries and evidence concise (1-2 sentences each).`;
 
     const response = await generateText({
-      model: google('gemini-2.5-flash'),
+      model: synthesizerModel,
       prompt,
       output: Output.object({ schema: keywordReportSchema }),
     });
@@ -272,7 +352,7 @@ Keep all summaries and evidence concise (1-2 sentences each).`;
         status: ReportStatus.COMPLETED,
         progress: 100,
         currentStep: 'Report ready',
-        provenance: 'AI_GENERATED',
+        provenance,
         result: result as unknown as Prisma.InputJsonValue,
         errorMessage: null,
         completedAt: new Date(),

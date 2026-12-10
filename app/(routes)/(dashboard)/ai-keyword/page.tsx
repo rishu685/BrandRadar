@@ -13,6 +13,7 @@ import { ReportFailed } from '@/components/reports/reportFailed';
 import { LiveReportProgress } from '@/components/reports/liveReportProgress';
 import { KeywordResearchResponse } from '@/types/keyword-research';
 import { useBilling } from '@/hooks/use-billing';
+import { useProviderKeys } from '@/hooks/use-provider-keys';
 
 const AIKeyword = () => {
   const [submittedKeyword, setSubmittedKeyword] = useState<string | null>(null);
@@ -25,6 +26,13 @@ const AIKeyword = () => {
   const [researchResponse, setResearchResponse] =
     useState<KeywordResearchResponse | null>(null);
   const billing = useBilling();
+  const {
+    keys: providerKeys,
+    saveKeys,
+    clearKeys,
+    customKeyCount,
+    hasWebGrounding,
+  } = useProviderKeys();
 
   const startKeywordResearch = async (input: {
     keyword: string;
@@ -35,7 +43,10 @@ const AIKeyword = () => {
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(input),
+      body: JSON.stringify({
+        ...input,
+        ...(customKeyCount > 0 ? { providerKeys } : {}),
+      }),
     });
 
     const body = (await response.json().catch(() => null)) as {
@@ -117,6 +128,11 @@ const AIKeyword = () => {
           onSearch={handleSearch}
           remaining={billing.data?.usage.keywordSearches.remaining}
           isPaid={billing.data?.isPaid}
+          hasWebGrounding={hasWebGrounding}
+          providerKeys={providerKeys}
+          customKeyCount={customKeyCount}
+          onSaveKeys={saveKeys}
+          onClearKeys={clearKeys}
         />
 
         {researchResponse && submittedKeyword && !researchFinished ? (

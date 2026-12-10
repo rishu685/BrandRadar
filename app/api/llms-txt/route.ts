@@ -2,9 +2,10 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { safeFetchText, UnsafeUrlError, ResponseTooLargeError } from '@/lib/safe-fetch';
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rate-limit';
+import { normalizeUrlInput } from '@/lib/url-utils';
 
 const validateInputSchema = z.object({
-  url: z.string().trim().url().max(500),
+  url: z.string().trim().transform(normalizeUrlInput).pipe(z.string().url().max(500)),
 });
 
 export async function POST(request: Request) {

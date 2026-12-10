@@ -9,9 +9,17 @@ import type { SearchVisibilityResponse } from '@/types/search-visibility';
 import type { VisibilityReportResult } from '@/types/search-visibility';
 import { VisibilitySearchValues } from '@/lib/search-visibility-schema';
 import { useBilling } from '@/hooks/use-billing';
+import { useProviderKeys } from '@/hooks/use-provider-keys';
 
 export default function AiSearchVisibilityPage() {
   const billing = useBilling();
+  const {
+    keys: providerKeys,
+    saveKeys,
+    clearKeys,
+    customKeyCount,
+    activeEngines,
+  } = useProviderKeys();
   const [submittedSearch, setSubmittedSearch] =
     useState<VisibilitySearchValues | null>(null);
   const [searchResponse, setSearchResponse] =
@@ -45,7 +53,10 @@ export default function AiSearchVisibilityPage() {
       const response = await fetch('/api/search-visibility', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
+        body: JSON.stringify({
+          ...values,
+          ...(customKeyCount > 0 ? { providerKeys } : {}),
+        }),
       });
       const body = (await response.json().catch(() => null)) as
         | SearchVisibilityResponse
@@ -102,6 +113,11 @@ export default function AiSearchVisibilityPage() {
         onSearch={handleSearch}
         remaining={billing.data?.usage.visibilityScans.remaining}
         isPaid={billing.data?.isPaid}
+        activeEngines={activeEngines}
+        providerKeys={providerKeys}
+        customKeyCount={customKeyCount}
+        onSaveKeys={saveKeys}
+        onClearKeys={clearKeys}
       />
 
       {submittedSearch && reportResult ? (

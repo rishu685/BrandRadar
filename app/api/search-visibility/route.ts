@@ -7,12 +7,18 @@ import { ReportStatus } from '@/generated/prisma/client';
 import { visibilitySearchSchema } from '@/lib/search-visibility-schema';
 import type { searchVisibilityTask } from '@/trigger/search-visibility';
 import { runDirectVisibilityScan } from '@/lib/engine/direct-scanner';
+import { byokKeysSchema } from '@/lib/engine/providers';
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rate-limit';
 import { scheduleBackgroundTask } from '@/lib/background';
+import { normalizeUrlInput } from '@/lib/url-utils';
 
 export const maxDuration = 60;
 
 const MAX_ACTIVE_SCANS = 25;
+
+const searchVisibilityRequestSchema = visibilitySearchSchema.extend({
+  providerKeys: byokKeysSchema,
+});
 
 export async function POST(request: Request) {
   const rateLimit = checkRateLimit(request, {
@@ -27,7 +33,11 @@ export async function POST(request: Request) {
   const user = await getSessionUser();
 
   const requestBody = await request.json().catch(() => null);
-  const input = visibilitySearchSchema.safeParse(requestBody);
+  const normalizedBody =
+    requestBody && typeof requestBody === 'object' && 'website' in requestBody && typeof requestBody.website === 'string'
+      ? { ...requestBody, website: normalizeUrlInput(requestBody.website) }
+      : requestBody;
+  const input = searchVisibilityRequestSchema.safeParse(normalizedBody);
   if (!input.success) {
     return NextResponse.json(
       {
@@ -115,12 +125,21 @@ export async function POST(request: Request) {
 
   // Direct scanner scheduled via Next.js after() for serverless durability
   scheduleBackgroundTask(() =>
-    runDirectVisibilityScan(
-      report.id,
-      input.data.website,
-      input.data.brand,
-      input.data.topic,
-    ),
+    input.data.providerKeys || input.data.country
+      ? runDirectVisibilityScan(
+          report.id,
+          input.data.website,
+          input.data.brand,
+          input.data.topic,
+          input.data.providerKeys,
+          input.data.country,
+        )
+      : runDirectVisibilityScan(
+          report.id,
+          input.data.website,
+          input.data.brand,
+          input.data.topic,
+        ),
   );
 
   return NextResponse.json(

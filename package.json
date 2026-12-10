@@ -14,7 +14,10 @@
     "trigger:deploy": "npx trigger.dev@4.5.12 deploy"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.118",
     "@ai-sdk/google": "^4.0.51",
+    "@ai-sdk/openai": "^4.0.132",
+    "@ai-sdk/perplexity": "^5.0.44",
     "@base-ui/react": "^1.7.0",
     "@gsap/react": "^2.1.2",
     "@hookform/resolvers": "^5.9.0",

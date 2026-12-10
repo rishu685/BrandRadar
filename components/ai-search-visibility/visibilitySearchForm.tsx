@@ -15,21 +15,35 @@ import {
   visibilitySearchSchema,
   VisibilitySearchValues,
 } from '@/lib/search-visibility-schema';
+import { normalizeUrlInput } from '@/lib/url-utils';
+import { ProviderKeysDialog } from '@/components/providerKeysDialog';
+import type { ClientProviderKeys } from '@/hooks/use-provider-keys';
+import type { AIPlatform } from '@/types/search-visibility';
 
 type VisibilitySearchFormProps = {
   isSearching?: boolean;
   onSearch: (values: VisibilitySearchValues) => void | Promise<void>;
   remaining?: number;
   isPaid?: boolean;
+  activeEngines?: AIPlatform[];
+  providerKeys?: ClientProviderKeys;
+  customKeyCount?: number;
+  onSaveKeys?: (keys: ClientProviderKeys) => void;
+  onClearKeys?: () => void;
 };
 
-const platforms = ['ChatGPT', 'Gemini'];
+const platforms = ['ChatGPT', 'Gemini', 'Perplexity', 'Claude'];
 
 export function VisibilitySearchForm({
   isSearching = false,
   onSearch,
   remaining,
   isPaid: _isPaid = false,
+  activeEngines = ['ChatGPT', 'Gemini'],
+  providerKeys = {},
+  customKeyCount = 0,
+  onSaveKeys,
+  onClearKeys,
 }: VisibilitySearchFormProps) {
   const [platformIndex, setPlatformIndex] = useState(0);
   const usageExhausted = remaining === 0;
@@ -40,6 +54,7 @@ export function VisibilitySearchForm({
       website: '',
       brand: '',
       topic: '',
+      country: 'US',
     },
   });
 
@@ -55,7 +70,7 @@ export function VisibilitySearchForm({
 
   function isFieldValid(field: keyof VisibilitySearchValues) {
     return Boolean(
-      dirtyFields[field] && form.getValues(field).trim() && !errors[field],
+      dirtyFields[field] && form.getValues(field)?.trim() && !errors[field],
     );
   }
 
@@ -115,7 +130,17 @@ export function VisibilitySearchForm({
                   placeholder='https://brandradar.dev'
                   disabled={isSearching || usageExhausted}
                   aria-invalid={Boolean(errors.website)}
-                  {...form.register('website')}
+                  {...form.register('website', {
+                    onBlur: (event) => {
+                      const normalized = normalizeUrlInput(event.target.value);
+                      if (normalized !== event.target.value) {
+                        form.setValue('website', normalized, {
+                          shouldValidate: true,
+                          shouldDirty: true,
+                        });
+                      }
+                    },
+                  })}
                 />
                 {isFieldValid('website') && (
                   <InputGroupAddon align='inline-end'>
@@ -177,64 +202,98 @@ export function VisibilitySearchForm({
             </InputGroup>
             <FieldError errors={[errors.topic]} />
 
-            <div className='flex flex-wrap items-center gap-1.5 pt-0.5 text-xs text-muted-foreground'>
-              <span className='font-medium text-muted-foreground'>✨ AEO/GEO Presets:</span>
-              <button
-                type='button'
-                onClick={() => {
-                  form.setValue('website', 'https://perplexity.ai', { shouldValidate: true, shouldDirty: true });
-                  form.setValue('brand', 'Perplexity AI', { shouldValidate: true, shouldDirty: true });
-                  form.setValue('topic', 'Conversational AI search engine and answer engine', { shouldValidate: true, shouldDirty: true });
-                }}
-                className='rounded-md border border-border bg-muted/60 px-2 py-0.5 font-medium text-foreground transition-colors hover:bg-accent'
-              >
-                Perplexity (Answer Engine)
-              </button>
-              <button
-                type='button'
-                onClick={() => {
-                  form.setValue('website', 'https://brandradar.dev', { shouldValidate: true, shouldDirty: true });
-                  form.setValue('brand', 'BrandRadar', { shouldValidate: true, shouldDirty: true });
-                  form.setValue('topic', 'Generative engine optimization and AEO brand citations', { shouldValidate: true, shouldDirty: true });
-                }}
-                className='rounded-md border border-border bg-muted/60 px-2 py-0.5 font-medium text-foreground transition-colors hover:bg-accent'
-              >
-                BrandRadar (GEO Platform)
-              </button>
-              <button
-                type='button'
-                onClick={() => {
-                  form.setValue('website', 'https://openai.com', { shouldValidate: true, shouldDirty: true });
-                  form.setValue('brand', 'ChatGPT Search', { shouldValidate: true, shouldDirty: true });
-                  form.setValue('topic', 'AI search and LLM citations', { shouldValidate: true, shouldDirty: true });
-                }}
-                className='rounded-md border border-border bg-muted/60 px-2 py-0.5 font-medium text-foreground transition-colors hover:bg-accent'
-              >
-                ChatGPT Search (AEO)
-              </button>
+            <div className='flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs text-muted-foreground'>
+              <div className='flex flex-wrap items-center gap-1.5'>
+                <span className='font-medium text-muted-foreground'>Example brands:</span>
+                <button
+                  type='button'
+                  onClick={() => {
+                    form.setValue('website', 'https://www.notion.so', { shouldValidate: true, shouldDirty: true });
+                    form.setValue('brand', 'Notion', { shouldValidate: true, shouldDirty: true });
+                    form.setValue('topic', 'Team wiki and collaborative workspace', { shouldValidate: true, shouldDirty: true });
+                  }}
+                  className='rounded-md border border-border bg-muted/60 px-2 py-0.5 font-medium text-foreground transition-colors hover:bg-accent'
+                >
+                  Notion (Workspace)
+                </button>
+                <button
+                  type='button'
+                  onClick={() => {
+                    form.setValue('website', 'https://linear.app', { shouldValidate: true, shouldDirty: true });
+                    form.setValue('brand', 'Linear', { shouldValidate: true, shouldDirty: true });
+                    form.setValue('topic', 'Issue tracking for software teams', { shouldValidate: true, shouldDirty: true });
+                  }}
+                  className='rounded-md border border-border bg-muted/60 px-2 py-0.5 font-medium text-foreground transition-colors hover:bg-accent'
+                >
+                  Linear (Issue Tracker)
+                </button>
+                <button
+                  type='button'
+                  onClick={() => {
+                    form.setValue('website', 'https://brandradar.dev', { shouldValidate: true, shouldDirty: true });
+                    form.setValue('brand', 'BrandRadar', { shouldValidate: true, shouldDirty: true });
+                    form.setValue('topic', 'Generative engine optimization and AEO brand citations', { shouldValidate: true, shouldDirty: true });
+                  }}
+                  className='rounded-md border border-border bg-muted/60 px-2 py-0.5 font-medium text-foreground transition-colors hover:bg-accent'
+                >
+                  BrandRadar (GEO Platform)
+                </button>
+              </div>
+
+              <label className='flex items-center gap-1.5 text-xs font-medium text-muted-foreground'>
+                <span>Market:</span>
+                <select
+                  aria-label='Target market'
+                  disabled={isSearching || usageExhausted}
+                  className='rounded-md border border-input bg-background px-2 py-1 text-xs font-medium text-foreground'
+                  {...form.register('country')}
+                >
+                  <option value='US'>US</option>
+                  <option value='GB'>UK</option>
+                  <option value='CA'>Canada</option>
+                  <option value='IN'>India</option>
+                  <option value='DE'>Germany</option>
+                  <option value='AU'>Australia</option>
+                </select>
+              </label>
             </div>
           </Field>
 
-          <Button
-            type='submit'
-            size='lg'
-            disabled={isSearching || isSubmitting || !isValid}
-            className='w-full border-0 bg-neutral-800 text-sm font-semibold tracking-normal text-white shadow-xs hover:bg-neutral-900 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white'
-          >
-            <SparklesIcon
-              data-icon='inline-start'
-              className={
-                isSearching || isSubmitting ? 'animate-spin' : undefined
-              }
-            />
-            {isSearching || isSubmitting
-              ? 'Checking visibility…'
-              : 'Check AI visibility'}
-          </Button>
+          <div className='flex flex-col gap-2.5 sm:flex-row sm:items-center'>
+            <Button
+              type='submit'
+              size='lg'
+              disabled={isSearching || isSubmitting || !isValid}
+              className='flex-1 border-0 bg-neutral-800 text-sm font-semibold tracking-normal text-white shadow-xs hover:bg-neutral-900 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white'
+            >
+              <SparklesIcon
+                data-icon='inline-start'
+                className={
+                  isSearching || isSubmitting ? 'animate-spin' : undefined
+                }
+              />
+              {isSearching || isSubmitting
+                ? 'Checking visibility…'
+                : 'Check AI visibility'}
+            </Button>
+
+            {onSaveKeys && onClearKeys && (
+              <ProviderKeysDialog
+                keys={providerKeys}
+                customKeyCount={customKeyCount}
+                onSave={onSaveKeys}
+                onClear={onClearKeys}
+              />
+            )}
+          </div>
 
           <div className='flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-xs text-muted-foreground'>
+            <span className='font-medium text-foreground/80'>
+              Queries: {activeEngines.join(', ')}
+            </span>
+            <span aria-hidden='true'>·</span>
             <span className='font-medium text-emerald-600 dark:text-emerald-400'>
-              ● Community Edition · Unlimited Scans & Insights
+              ● Community Edition · Unlimited Scans &amp; Insights
             </span>
           </div>
         </form>

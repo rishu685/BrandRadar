@@ -10,9 +10,11 @@ import {
   CalendarIcon,
   CheckCircle2Icon,
   CircleAlertIcon,
+  DownloadIcon,
   SearchIcon,
   SparklesIcon,
 } from 'lucide-react';
+import { formatReportAsMarkdown } from '@/lib/export-report';
 import { KeywordReportView } from '@/components/reports/keywordReportView';
 import { LiveReportProgress } from '@/components/reports/liveReportProgress';
 import { ReportFailed } from '@/components/reports/reportFailed';
@@ -109,11 +111,49 @@ export default function ReportPage() {
             </span>
           </div>
 
-          {report.completedAt && (
-            <p className='text-xs text-muted-foreground'>
-              Completed {formatReportDate(report.completedAt)}
-            </p>
-          )}
+          <div className='flex flex-wrap items-center gap-2'>
+            {report.completedAt && (
+              <p className='text-xs text-muted-foreground'>
+                Completed {formatReportDate(report.completedAt)}
+              </p>
+            )}
+            {report.status === 'completed' && (
+              <>
+                <Button
+                  type='button'
+                  variant='outline'
+                  size='sm'
+                  onClick={() => {
+                    const md = formatReportAsMarkdown(report);
+                    downloadTextFile(
+                      md,
+                      `brandradar-${report.id}.md`,
+                      'text/markdown;charset=utf-8',
+                    );
+                  }}
+                >
+                  <DownloadIcon className='mr-1.5 size-3.5' />
+                  Export MD
+                </Button>
+                <Button
+                  type='button'
+                  variant='outline'
+                  size='sm'
+                  onClick={() => {
+                    const json = JSON.stringify(report, null, 2);
+                    downloadTextFile(
+                      json,
+                      `brandradar-${report.id}.json`,
+                      'application/json;charset=utf-8',
+                    );
+                  }}
+                >
+                  <DownloadIcon className='mr-1.5 size-3.5' />
+                  Export JSON
+                </Button>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
@@ -172,6 +212,18 @@ export default function ReportPage() {
       )}
     </div>
   );
+}
+
+function downloadTextFile(content: string, filename: string, mimeType: string) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 }
 
 function formatReportDate(value: string) {

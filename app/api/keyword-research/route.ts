@@ -6,6 +6,7 @@ import prisma from '@/lib/prisma';
 import { ReportStatus } from '@/generated/prisma/client';
 import type { keywordResearchTask } from '@/trigger/keyword-research';
 import { runDirectKeywordScan } from '@/lib/engine/direct-scanner';
+import { byokKeysSchema } from '@/lib/engine/providers';
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rate-limit';
 import { scheduleBackgroundTask } from '@/lib/background';
 
@@ -20,6 +21,7 @@ const keywordResearchInputSchema = z.object({
     .trim()
     .transform((country) => country.toUpperCase())
     .pipe(z.string().regex(/^[A-Z]{2}$/)),
+  providerKeys: byokKeysSchema,
 });
 
 export async function POST(request: Request) {
@@ -122,7 +124,14 @@ export async function POST(request: Request) {
 
   // Direct scanner scheduled via Next.js after() for serverless durability
   scheduleBackgroundTask(() =>
-    runDirectKeywordScan(report.id, input.data.keyword, input.data.country),
+    input.data.providerKeys
+      ? runDirectKeywordScan(
+          report.id,
+          input.data.keyword,
+          input.data.country,
+          input.data.providerKeys,
+        )
+      : runDirectKeywordScan(report.id, input.data.keyword, input.data.country),
   );
 
   return NextResponse.json(

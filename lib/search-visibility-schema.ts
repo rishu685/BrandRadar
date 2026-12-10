@@ -24,6 +24,12 @@ export const visibilitySearchSchema = z.object({
     .trim()
     .min(3, 'Use 3+ characters')
     .max(180, 'Topic is too long'),
+  country: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{2}$/)
+    .optional(),
 });
 
 export type VisibilitySearchValues = z.infer<typeof visibilitySearchSchema>;

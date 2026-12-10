@@ -1,3 +1,5 @@
+export type AIPlatform = 'ChatGPT' | 'Gemini' | 'Perplexity' | 'Claude';
+
 export type SearchVisibilityResponse = {
   jobId: string;
   runId: string;
@@ -20,7 +22,7 @@ export type VisibilityReportResult = {
     competitorsFound: number;
   };
   platformResults: Array<{
-    platform: 'ChatGPT' | 'Gemini';
+    platform: AIPlatform;
     score: number;
     promptsChecked: number;
     mentions: number;
@@ -28,7 +30,7 @@ export type VisibilityReportResult = {
   }>;
   promptResults: Array<{
     prompt: string;
-    platforms: Array<'ChatGPT' | 'Gemini'>;
+    platforms: AIPlatform[];
     status: 'Mentioned' | 'Opportunity';
     evidence: string;
   }>;
